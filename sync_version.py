@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import filecmp
 import re
 import shutil
 import sys
@@ -59,6 +60,11 @@ SETUP_STORE_FILES = ("PMUsetup_{version}_play.aab", "PMUsetup_{version}_store.ms
 SETUP_ARCHIVE = SCRIPT_DIR.parent / "store" / "PMUsetup"
 
 
+def is_stale(source: Path, destination: Path) -> bool:
+    """대상에 파일이 없거나 내용이 다르면 True (같은 버전이라도 다시 빌드한 파일은 덮어쓴다)."""
+    return not destination.is_file() or not filecmp.cmp(source, destination, shallow=False)
+
+
 def version_key(version: str) -> tuple[int, ...]:
     """버전 문자열을 숫자 튜플로 변환한다."""
     return tuple(int(part) for part in version.split("."))
@@ -90,11 +96,23 @@ def tool_build_version(tool: ToolRelease) -> str:
     return text if VERSION_PATTERN.fullmatch(text) else ""
 
 
+def copy_changed(pairs: list[tuple[Path, Path]], version: str, same_version: bool, dry_run: bool) -> str:
+    """(원본, 대상) 쌍 중 새 버전이면 전부, 같은 버전이면 내용이 다른 것만 복사하고 결과 문구를 돌려준다."""
+    todo = [(src, dst) for src, dst in pairs if not same_version or is_stale(src, dst)]
+    if not todo:
+        return "새 버전 없음 (같은 버전, 변경 없음)"
+    if not dry_run:
+        for src, dst in todo:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dst)
+    return f"{version} (같은 버전 갱신: {', '.join(dst.name for _, dst in todo)})" if same_version else version
+
+
 def sync_tool(tool: ToolRelease, dry_run: bool) -> str:
-    """빌드한 exe 를 새 버전일 때만 [도구명]/[버전]/ 으로 복사하고 결과 문구를 돌려준다.
+    """빌드한 exe 를 새 버전이거나 같은 버전에서 내용이 바뀌었을 때 [도구명]/[버전]/ 으로 복사하고 결과 문구를 돌려준다.
 
     첫 번째 exe 는 필수, 나머지(CLI 등)는 만들어져 있을 때만 복사한다.
-    버전은 build.py 가 기록한 값이며, 기존 최신 버전 이하이거나 exe 가 없으면 건너뛴다.
+    버전은 build.py 가 기록한 값이며, 기존 최신 버전보다 낮거나 exe 가 없으면 건너뛴다. 같은 버전은 내용이 다른 파일만 덮어쓴다.
     """
     exes = [name for name in tool.exes if (tool.dist / f"{name}.exe").is_file()]
     if tool.exes[0] not in exes:
@@ -103,21 +121,18 @@ def sync_tool(tool: ToolRelease, dry_run: bool) -> str:
     if not version:
         return f"빌드 버전을 읽지 못함 (build.py 를 다시 실행): {tool.version_file}"
     newest = max((version_key(item) for item in existing_versions(tool.target)), default=())
-    if newest and version_key(version) <= newest:
+    if newest and version_key(version) < newest:
         return "새 버전 없음"
-    if not dry_run:
-        destination = tool.target / version
-        destination.mkdir(parents=True, exist_ok=True)
-        for name in exes:
-            shutil.copy2(tool.dist / f"{name}.exe", destination / f"{name}_{version}.exe")
-    return version
+    destination = tool.target / version
+    pairs = [(tool.dist / f"{name}.exe", destination / f"{name}_{version}.exe") for name in exes]
+    return copy_changed(pairs, version, newest and version_key(version) == newest, dry_run)
 
 
 def sync_setup(dry_run: bool) -> str:
     """PMUsetup 의 dist 최신 버전 폴더를 PMUsetup/[버전]/ 으로 복사하고 결과 문구를 돌려준다.
 
     앱 업데이트 확인은 최신 폴더에 플랫폼용 파일이 없으면 업데이트를 제공하지 않으므로,
-    Windows·Android 파일이 모두 있을 때만 복사한다. 기존 최신 버전 이하이면 건너뛴다.
+    Windows·Android 파일이 모두 있을 때만 복사한다. 기존 최신 버전보다 낮으면 건너뛰고, 같은 버전은 내용이 다른 파일만 덮어쓴다.
     """
     target = SCRIPT_DIR / "PMUsetup"
     if not SETUP_DIST.is_dir():
@@ -131,14 +146,11 @@ def sync_setup(dry_run: bool) -> str:
     if missing:
         return f"{latest} 파일 부족 (둘 다 필요): {', '.join(missing)}"
     newest = max((version_key(item) for item in existing_versions(target)), default=())
-    if newest and version_key(latest) <= newest:
+    if newest and version_key(latest) < newest:
         return "새 버전 없음"
-    if not dry_run:
-        destination = target / latest
-        destination.mkdir(parents=True, exist_ok=True)
-        for name in SETUP_FILES:
-            shutil.copy2(SETUP_DIST / latest / name.format(version=latest), destination / name.format(version=latest))
-    return latest
+    pairs = [(SETUP_DIST / latest / name.format(version=latest), target / latest / name.format(version=latest))
+             for name in SETUP_FILES]
+    return copy_changed(pairs, latest, newest and version_key(latest) == newest, dry_run)
 
 
 def sync_setup_store(dry_run: bool) -> str:
@@ -188,30 +200,19 @@ def main() -> int:
 
     try:
         for label, source_root, target_root, patterns in targets:
-            new_dirs = []
             newest = max((version_key(item) for item in existing_versions(target_root)), default=())
+            result = "새 버전 없음"
             # 현재(가장 높은) 버전 하나만 대상 - 중간·시험 버전은 올리지 않는다
             for source_dir in reversed(version_directories(source_root)):
-                if any((source_dir / pattern.format(version=source_dir.name)).is_file() for pattern in patterns):
-                    if not newest or version_key(source_dir.name) > newest:
-                        new_dirs.append(source_dir.name)
+                pairs = [(source_dir / pattern.format(version=source_dir.name),
+                          target_root / source_dir.name / pattern.format(version=source_dir.name)) for pattern in patterns]
+                pairs = [(src, dst) for src, dst in pairs if src.is_file()]
+                if pairs:
+                    if not newest or version_key(source_dir.name) >= newest:
+                        result = copy_changed(pairs, source_dir.name, newest and version_key(source_dir.name) == newest,
+                                              args.dry_run)
                     break
-
-            if args.dry_run:
-                print(f"{label}: {', '.join(new_dirs) if new_dirs else '새 버전 없음'}")
-                continue
-
-            copied: list[str] = []
-            for version in new_dirs:
-                source_dir = source_root / version
-                destination = target_root / version
-                destination.mkdir(parents=True, exist_ok=True)
-                for pattern in patterns:
-                    artifact = source_dir / pattern.format(version=version)
-                    if artifact.is_file():
-                        shutil.copy2(artifact, destination / artifact.name)
-                copied.append(version)
-            print(f"{label}: {', '.join(copied) if copied else '새 버전 없음'}")
+            print(f"{label}: {result}")
         for tool in TOOLS:
             print(f"{tool.name}: {sync_tool(tool, args.dry_run)}")
         print(f"PMUsetup 배포(exe·apk): {sync_setup(args.dry_run)}")

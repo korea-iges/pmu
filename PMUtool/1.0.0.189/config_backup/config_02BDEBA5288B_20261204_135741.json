@@ -1,0 +1,176 @@
+{
+  "format": 1,
+  "tool": "PMUtool",
+  "savedAt": "2026-12-04T13:57:41",
+  "systemId": 10020001,
+  "mac": "02:BD:EB:A5:28:8B",
+  "config": {
+    "system": {
+      "systemId": 10020001,
+      "hwWdt": 1
+    },
+    "network": {
+      "ip": "220.117.113.100",
+      "mask": "255.255.255.0",
+      "gateway": "220.117.113.1",
+      "mac": "02:BD:EB:A5:28:8B",
+      "mode": "DHCP",
+      "macSource": "UID",
+      "state": "DHCP_LEASED"
+    },
+    "servers": [
+      {
+        "ip": "14.63.159.30",
+        "port": 8001
+      }
+    ],
+    "points": [
+      {
+        "code": 101,
+        "low": 190.0,
+        "high": 250.0,
+        "mode": 2,
+        "opmsCode": 101,
+        "name": "AC1"
+      },
+      {
+        "code": 102,
+        "low": 190.0,
+        "high": 250.0,
+        "mode": 2,
+        "opmsCode": 102,
+        "name": "AC2"
+      },
+      {
+        "code": 103,
+        "low": 42.0,
+        "high": 56.0,
+        "mode": 2,
+        "opmsCode": 103,
+        "name": "DC1"
+      },
+      {
+        "code": 104,
+        "low": 42.0,
+        "high": 56.0,
+        "mode": 2,
+        "opmsCode": 104,
+        "name": "DC2"
+      },
+      {
+        "code": 105,
+        "low": 42.0,
+        "high": 56.0,
+        "mode": 2,
+        "opmsCode": 105,
+        "name": "DC3"
+      },
+      {
+        "code": 106,
+        "low": -10.0,
+        "high": 40.0,
+        "mode": 2,
+        "opmsCode": 106,
+        "name": "TEMP"
+      },
+      {
+        "code": 201,
+        "low": null,
+        "high": null,
+        "mode": 5,
+        "opmsCode": 201,
+        "name": "DI1"
+      },
+      {
+        "code": 202,
+        "low": null,
+        "high": null,
+        "mode": 5,
+        "opmsCode": 202,
+        "name": "DI2"
+      },
+      {
+        "code": 203,
+        "low": null,
+        "high": null,
+        "mode": 5,
+        "opmsCode": 203,
+        "name": "DI3"
+      },
+      {
+        "code": 204,
+        "low": null,
+        "high": null,
+        "mode": 5,
+        "opmsCode": 204,
+        "name": "DI4"
+      },
+      {
+        "code": 205,
+        "low": null,
+        "high": null,
+        "mode": 5,
+        "opmsCode": 205,
+        "name": "DI5"
+      },
+      {
+        "code": 206,
+        "low": null,
+        "high": null,
+        "mode": 5,
+        "opmsCode": 206,
+        "name": "DI6"
+      }
+    ],
+    "ipFilterEnable": 0,
+    "ipFilter": [
+      {
+        "type": 0,
+        "ip": "0.0.0.0",
+        "prefix": 0
+      },
+      {
+        "type": 0,
+        "ip": "0.0.0.0",
+        "prefix": 0
+      },
+      {
+        "type": 0,
+        "ip": "0.0.0.0",
+        "prefix": 0
+      },
+      {
+        "type": 0,
+        "ip": "0.0.0.0",
+        "prefix": 0
+      },
+      {
+        "type": 0,
+        "ip": "0.0.0.0",
+        "prefix": 0
+      }
+    ],
+    "debug": {
+      "level": 0,
+      "flags": "0x00"
+    },
+    "calibration": {
+      "101": [],
+      "102": [],
+      "103": [],
+      "104": [],
+      "105": [],
+      "106": []
+    },
+    "telnet": 1,
+    "alarmRetryMs": 1000,
+    "alarmMergeSec": 0,
+    "consoleIdleMinutes": 480,
+    "consoleCharset": "UTF8",
+    "account": {
+      "id": "root",
+      "idHash": "4E83784A",
+      "pwHash": "A19FA5FD"
+    }
+  }
+}

@@ -14,7 +14,14 @@ permalink: /files.json
 {%- endcomment -%}
 {%- comment -%} site.github.url 은 baseurl 까지 포함한 주소, 없으면 url + baseurl {%- endcomment -%}
 {%- if site.github.url -%}{%- assign root = site.github.url -%}{%- else -%}{%- assign root = site.url | append: site.baseurl -%}{%- endif -%}
-{%- assign list = site.static_files | sort: "path" -%}
+{%- comment -%} 게시 대상 확장자만 포함 (대소문자 무시). 마지막 항목 쉼표 처리를 위해 먼저 걸러낸 뒤 출력 {%- endcomment -%}
+{%- assign allowed = ".exe,.apk,.aab,.msix,.bin,.hex,.ges,.zip,.7zip,.tar,.tgz" | split: "," -%}
+{%- assign sorted = site.static_files | sort: "path" -%}
+{%- assign list = "" | split: "" -%}
+{%- for f in sorted -%}
+{%- assign ext = f.extname | downcase -%}
+{%- if allowed contains ext -%}{%- assign list = list | push: f -%}{%- endif -%}
+{%- endfor -%}
 {
   "generated": {{ site.time | date_to_xmlschema | jsonify }},
   "files": [
