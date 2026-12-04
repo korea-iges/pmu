@@ -1,0 +1,9 @@
+__pycache__
+log
+logs
+fw
+data
+fw_cache
+*.ini
+/*.exe
+/*.ini

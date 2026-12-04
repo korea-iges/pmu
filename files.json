@@ -1,0 +1,29 @@
+---
+layout: null
+permalink: /files.json
+---
+{%- comment -%}
+  저장소의 모든 게시 파일 목록 (푸시 때 Pages 빌드가 자동 생성, 폴더 이름 하드코딩 없음)
+  - path    : 저장소 루트 기준 상대 경로
+  - url     : 다운로드 주소 (Pages 주소 + 인코딩한 경로)
+  - kind    : 첫 폴더 (app, bootloader, PMUtool ...)
+  - version : 둘째 폴더 (x.y.z 또는 x.y.z.빌드). 폴더가 3단(종류/버전/파일)이 아니면 빈 값
+  - name    : 파일 이름
+  - 최신 판정은 소비 도구가 version 을 숫자로 비교 (Liquid 로는 숫자 정렬 불가)
+  - 크기·해시는 Liquid 로 얻을 수 없다 (무결성은 *.sha256 파일 등 별도 수단)
+{%- endcomment -%}
+{%- comment -%} site.github.url 은 baseurl 까지 포함한 주소, 없으면 url + baseurl {%- endcomment -%}
+{%- if site.github.url -%}{%- assign root = site.github.url -%}{%- else -%}{%- assign root = site.url | append: site.baseurl -%}{%- endif -%}
+{%- assign list = site.static_files | sort: "path" -%}
+{
+  "generated": {{ site.time | date_to_xmlschema | jsonify }},
+  "files": [
+{%- for f in list -%}
+{%- assign p = f.path | remove_first: "/" -%}
+{%- assign parts = p | split: "/" -%}
+{%- assign kind = "" -%}{%- assign version = "" -%}
+{%- if parts.size == 3 -%}{%- assign kind = parts[0] -%}{%- assign version = parts[1] -%}{%- endif -%}
+    {"kind": {{ kind | jsonify }}, "version": {{ version | jsonify }}, "name": {{ f.name | jsonify }}, "path": {{ p | jsonify }}, "url": {{ root | append: "/" | append: p | uri_escape | jsonify }}, "modified": {{ f.modified_time | date_to_xmlschema | jsonify }}}{% unless forloop.last %},{% endunless %}
+{%- endfor -%}
+  ]
+}
