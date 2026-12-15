@@ -46,7 +46,6 @@ class ToolRelease:
 
 TOOLS = (
     ToolRelease("PMUFactoryTool", "PMUFactoryTool", ("PMUFactoryTool", "PMUFactoryTool_cli")),  # CLI 는 --cli 빌드 때만
-    ToolRelease("OLDPMUinfo", "OLDPMUgetinfo", ("OLDPMUinfo",)),    # 구형 PMU 정보 수집 도구 (창 모드 exe 하나)
     ToolRelease("PMUtool", "PMUtool", ("PMUtool",), "out/build_version.txt"),   # 시험·보정 도구 (build_exe.py 가 out/ 에 기록)
 )
 
