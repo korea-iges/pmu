@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: NOASSERTION
-"""부트로더·PMU 릴리스 산출물 중 현재(최신) 버전만 Release/pmu에 모은다."""
+"""부트로더·PMU 릴리스 산출물 중 현재(최신) 버전만 Release 에 모은다."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from pathlib import Path
 
 
 SCRIPT_DIR = Path(__file__).resolve().parent
-REPO_ROOT = SCRIPT_DIR.parents[1]
+REPO_ROOT = SCRIPT_DIR.parent      # 이 스크립트는 <루트>/Release 에 있음
 BOOTLOADER_RELEASE = REPO_ROOT / "ges_bootloader_STM32F405" / "Release"
 APP_RELEASE = REPO_ROOT / "PMU" / "Release"
 VERSION_PATTERN = re.compile(r"^\d+(?:\.\d+)+$")
@@ -23,7 +23,7 @@ VERSION_PATTERN = re.compile(r"^\d+(?:\.\d+)+$")
 class ToolRelease:
     """exe 도구 하나의 릴리스 설정 (tools/build.py 산출물 위치와 복사 대상)."""
 
-    name: str                   # Release/pmu 아래 폴더명이자 출력 문구
+    name: str                   # Release 아래 폴더명이자 출력 문구
     project: str                # 저장소 루트 아래 프로젝트 폴더
     exes: tuple[str, ...]       # 복사 대상 exe (첫 번째는 필수, 나머지는 만들어져 있을 때만)
     version_rel: str = "out/work/build_version.txt"     # 프로젝트 기준 빌드 버전 파일 위치
@@ -51,8 +51,8 @@ TOOLS = (
 
 
 # PMUsetup 은 빌드가 dist/<버전>/ 폴더에 4종을 만든다.
-#  - 배포(GitHub 수동 배포, 앱 자체 업데이트 대상): exe + apk -> Release/pmu/PMUsetup/<버전>/ (GitHub 저장소에 올리는 폴더)
-#  - 보관(스토어 제출본): aab(Play) + msix(Microsoft Store) -> Release/store/PMUsetup/<버전>/ (저장소 밖, 앱 업데이트가 보지 않음)
+#  - 배포(GitHub 수동 배포, 앱 자체 업데이트 대상): exe + apk -> Release/PMUsetup/<버전>/ (GitHub 저장소에 올리는 폴더)
+#  - 보관(스토어 제출본): aab(Play) + msix(Microsoft Store) -> <루트>/store/PMUsetup/<버전>/ (저장소 밖, 앱 업데이트가 보지 않음)
 SETUP_DIST = REPO_ROOT / "PMUsetup" / "dist"
 SETUP_FILES = ("PMUsetup_{version}_windows-x64.exe", "PMUsetup_{version}_android.apk")
 SETUP_STORE_FILES = ("PMUsetup_{version}_play.aab", "PMUsetup_{version}_store.msix")
@@ -153,9 +153,9 @@ def sync_setup(dry_run: bool) -> str:
 
 
 def sync_setup_store(dry_run: bool) -> str:
-    """PMUsetup dist 최신 버전의 스토어 제출본(aab·msix)을 Release/store/PMUsetup/[버전]/ 에 보관하고 결과 문구를 돌려준다.
+    """PMUsetup dist 최신 버전의 스토어 제출본(aab·msix)을 <루트>/store/PMUsetup/[버전]/ 에 보관하고 결과 문구를 돌려준다.
 
-    GitHub 저장소(Release/pmu)에는 올리지 않는다. aab 와 msix 는 따로 빌드할 수 있으므로 있는 파일만 복사하고,
+    GitHub 저장소(Release)에는 올리지 않는다. aab 와 msix 는 따로 빌드할 수 있으므로 있는 파일만 복사하고,
     이미 보관된 파일은 덮어쓰지 않는다 (제출본은 변경 불가로 보관).
     """
     if not SETUP_DIST.is_dir():
