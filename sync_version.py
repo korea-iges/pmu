@@ -50,13 +50,20 @@ TOOLS = (
 )
 
 
-# PMUsetup 은 빌드가 dist/<버전>/ 폴더에 4종을 만든다.
+# PMUsetup 은 빌드가 PMUsetup/dist/<버전>/ 폴더에 4종을 만든다 (파일명 접두사 = 제품 이름). PMUsetupAI 는 제외.
 #  - 배포(GitHub 수동 배포, 앱 자체 업데이트 대상): exe + apk -> Release/PMUsetup/<버전>/ (GitHub 저장소에 올리는 폴더)
+#    두 제품이 같은 폴더를 쓴다. 앱 업데이트는 제품 구분 없이 그 폴더의 가장 높은 버전으로 교체하므로 가장 높은 버전만 올린다
 #  - 보관(스토어 제출본): aab(Play) + msix(Microsoft Store) -> <루트>/store/PMUsetup/<버전>/ (저장소 밖, 앱 업데이트가 보지 않음)
-SETUP_DIST = REPO_ROOT / "PMUsetup" / "dist"
-SETUP_FILES = ("PMUsetup_{version}_windows-x64.exe", "PMUsetup_{version}_android.apk")
-SETUP_STORE_FILES = ("PMUsetup_{version}_play.aab", "PMUsetup_{version}_store.msix")
+SETUP_PRODUCTS = ("PMUsetup",)      # 프로젝트 폴더이자 파일명 접두사
+SETUP_FILES = ("{product}_{version}_windows-x64.exe", "{product}_{version}_android.apk")
+SETUP_STORE_FILES = ("{product}_{version}_play.aab", "{product}_{version}_store.msix")
+SETUP_TARGET = SCRIPT_DIR / "PMUsetup"
 SETUP_ARCHIVE = SCRIPT_DIR.parent / "store" / "PMUsetup"
+
+
+def setup_dist(product: str) -> Path:
+    """제품의 릴리스 빌드 산출 폴더 (<제품>/dist)."""
+    return REPO_ROOT / product / "dist"
 
 
 def is_stale(source: Path, destination: Path) -> bool:
@@ -127,56 +134,83 @@ def sync_tool(tool: ToolRelease, dry_run: bool) -> str:
     return copy_changed(pairs, version, newest and version_key(version) == newest, dry_run)
 
 
-def sync_setup(dry_run: bool) -> str:
-    """PMUsetup 의 dist 최신 버전 폴더를 PMUsetup/[버전]/ 으로 복사하고 결과 문구를 돌려준다.
+def setup_latest(product: str) -> tuple[str, str]:
+    """제품의 dist 최신 버전과 사유를 (버전, 사유) 로 돌려준다. 버전이 빈 문자열이면 사유가 건너뛴 이유.
 
-    앱 업데이트 확인은 최신 폴더에 플랫폼용 파일이 없으면 업데이트를 제공하지 않으므로,
-    Windows·Android 파일이 모두 있을 때만 복사한다. 기존 최신 버전보다 낮으면 건너뛰고, 같은 버전은 내용이 다른 파일만 덮어쓴다.
+    dist 는 가장 높은 버전만 대상 (이전 빌드 잔재는 무시).
     """
-    target = SCRIPT_DIR / "PMUsetup"
-    if not SETUP_DIST.is_dir():
-        return f"dist 없음 (먼저 PMUsetup 빌드 실행): {SETUP_DIST}"
-    dirs = version_directories(SETUP_DIST)
+    dist = setup_dist(product)
+    if not dist.is_dir():
+        return "", f"dist 없음 (먼저 {product} 빌드 실행)"
+    dirs = version_directories(dist)
     if not dirs:
-        return f"빌드된 버전 폴더 없음: {SETUP_DIST}"
-    latest = dirs[-1].name      # 가장 높은 버전만 대상 (이전 빌드 잔재는 무시)
-    missing = [name.format(version=latest) for name in SETUP_FILES
-               if not (SETUP_DIST / latest / name.format(version=latest)).is_file()]
-    if missing:
-        return f"{latest} 파일 부족 (둘 다 필요): {', '.join(missing)}"
-    newest = max((version_key(item) for item in existing_versions(target)), default=())
-    if newest and version_key(latest) < newest:
-        return "새 버전 없음"
-    pairs = [(SETUP_DIST / latest / name.format(version=latest), target / latest / name.format(version=latest))
-             for name in SETUP_FILES]
-    return copy_changed(pairs, latest, newest and version_key(latest) == newest, dry_run)
+        return "", "빌드된 버전 폴더 없음"
+    return dirs[-1].name, ""
+
+
+def sync_setup(dry_run: bool) -> str:
+    """PMUsetup 의 dist 최신 버전 파일을 Release/PMUsetup/[버전]/ 으로 복사하고 결과 문구를 돌려준다.
+
+    앱 업데이트 확인은 AI 있음·없음 구분 없이 이 폴더의 가장 높은 버전으로 교체하고, 그 폴더에 현재 플랫폼용 파일이
+    없으면 업데이트를 제공하지 않는다. 따라서 다음 규칙으로 올린다.
+    - 제품별로 Windows·Android 파일이 모두 있을 때만 후보 (둘 다 필요)
+    - 기존 최신 버전과 후보 중 가장 높은 버전만 올린다. 그보다 낮은 제품 빌드는 건너뜀 (앱이 어차피 가장 높은 버전만 봄)
+    - 같은 버전을 두 제품이 모두 만들었으면 같은 폴더에 둘 다 올림 (앱은 같은 제품 파일을 우선 받음)
+    - 같은 버전이 이미 올라가 있으면 내용이 다른 파일만 덮어쓴다
+    """
+    notes: list[str] = []
+    ready: dict[str, str] = {}          # 제품 -> 올릴 수 있는 최신 버전
+    for product in SETUP_PRODUCTS:
+        latest, reason = setup_latest(product)
+        if not latest:
+            notes.append(f"{product}: {reason}")
+            continue
+        missing = [name.format(product=product, version=latest) for name in SETUP_FILES
+                   if not (setup_dist(product) / latest / name.format(product=product, version=latest)).is_file()]
+        if missing:
+            notes.append(f"{product}: {latest} 파일 부족 (둘 다 필요): {', '.join(missing)}")
+            continue
+        ready[product] = latest
+    newest = max((version_key(item) for item in existing_versions(SETUP_TARGET)), default=())
+    top = max([newest, *(version_key(v) for v in ready.values())], default=())     # 이번에 올릴 가장 높은 버전
+    for product, latest in ready.items():
+        if version_key(latest) < top:
+            notes.append(f"{product}: 새 버전 없음 ({'.'.join(map(str, top))} 이 더 높음)")
+            continue
+        pairs = [(setup_dist(product) / latest / name.format(product=product, version=latest),
+                  SETUP_TARGET / latest / name.format(product=product, version=latest)) for name in SETUP_FILES]
+        notes.append(f"{product}: {copy_changed(pairs, latest, bool(newest) and version_key(latest) == newest, dry_run)}")
+    return "; ".join(notes)
 
 
 def sync_setup_store(dry_run: bool) -> str:
     """PMUsetup dist 최신 버전의 스토어 제출본(aab·msix)을 <루트>/store/PMUsetup/[버전]/ 에 보관하고 결과 문구를 돌려준다.
 
     GitHub 저장소(Release)에는 올리지 않는다. aab 와 msix 는 따로 빌드할 수 있으므로 있는 파일만 복사하고,
-    이미 보관된 파일은 덮어쓰지 않는다 (제출본은 변경 불가로 보관).
+    이미 보관된 파일은 덮어쓰지 않는다 (제출본은 변경 불가로 보관). 제품별 파일명 접두사가 달라 같은 폴더에 함께 보관한다.
     """
-    if not SETUP_DIST.is_dir():
-        return f"dist 없음 (먼저 PMUsetup 빌드 실행): {SETUP_DIST}"
-    dirs = version_directories(SETUP_DIST)
-    if not dirs:
-        return f"빌드된 버전 폴더 없음: {SETUP_DIST}"
-    latest = dirs[-1].name
-    names = [name.format(version=latest) for name in SETUP_STORE_FILES]
-    present = [name for name in names if (SETUP_DIST / latest / name).is_file()]
-    if not present:
-        return f"{latest} 스토어 파일 없음 (빌드: -Only aab,msix)"
-    fresh = [name for name in present if not (SETUP_ARCHIVE / latest / name).exists()]
-    if not fresh:
-        return "새 파일 없음 (이미 보관됨)"
-    if not dry_run:
-        destination = SETUP_ARCHIVE / latest
-        destination.mkdir(parents=True, exist_ok=True)
-        for name in fresh:
-            shutil.copy2(SETUP_DIST / latest / name, destination / name)
-    return f"{latest} ({', '.join(fresh)})"
+    notes: list[str] = []
+    for product in SETUP_PRODUCTS:
+        latest, reason = setup_latest(product)
+        if not latest:
+            notes.append(f"{product}: {reason}")
+            continue
+        names = [name.format(product=product, version=latest) for name in SETUP_STORE_FILES]
+        present = [name for name in names if (setup_dist(product) / latest / name).is_file()]
+        if not present:
+            notes.append(f"{product}: {latest} 스토어 파일 없음 (빌드: -Only aab,msix)")
+            continue
+        fresh = [name for name in present if not (SETUP_ARCHIVE / latest / name).exists()]
+        if not fresh:
+            notes.append(f"{product}: 새 파일 없음 (이미 보관됨)")
+            continue
+        if not dry_run:
+            destination = SETUP_ARCHIVE / latest
+            destination.mkdir(parents=True, exist_ok=True)
+            for name in fresh:
+                shutil.copy2(setup_dist(product) / latest / name, destination / name)
+        notes.append(f"{product}: {latest} ({', '.join(fresh)})")
+    return "; ".join(notes)
 
 
 def main() -> int:
